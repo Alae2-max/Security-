@@ -1,0 +1,44 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TP-LINK WiFi AI Analyzer</title>
+<style>
+:root{--bg:#eef4f4;--card:#fff;--ink:#12302f;--mute:#5a7372;--acc:#00797f;--line:#cfdfde;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1f20;--card:#142b2c;--ink:#e3f1f0;--mute:#93b0ae;--acc:#3cc6c6;--line:#27484a;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Segoe UI",Tahoma,sans-serif}
+main{max-width:1000px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+header,.wide{grid-column:1/-1}h1{margin:0;font-size:1.7rem}section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;overflow-x:auto}
+h2{margin:0 0 8px;font-size:1.1rem}button{background:var(--acc);color:var(--card);border:0;border-radius:6px;padding:8px 16px;font:inherit;cursor:pointer}button:disabled{opacity:.5}
+table{width:100%;border-collapse:collapse}td,th{text-align:start;padding:6px;border-bottom:1px solid var(--line)}p{margin:8px 0;white-space:pre-wrap}small{color:var(--mute)}
+input{width:100%;padding:8px;margin-bottom:8px;font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+</style></head><body><main>
+<header><h1>TP-LINK WiFi AI Analyzer</h1><small>أداة قراءة فقط: لا تغيّر إعدادات الراوتر ولا تطلب كلمة مروره</small></header>
+<section><h2>الاتصال والإشارة</h2><button onclick="go(this,'status')">تحديث</button><div id="status"></div></section>
+<section><h2>السرعة والاستقرار</h2><button onclick="go(this,'speed')">ابدأ الاختبار</button> <small>يستهلك بيانات (قد تبلغ مئات الميغابايت)</small><div id="speed"></div></section>
+<section><h2>الأمان</h2><button onclick="go(this,'security')">افحص</button><div id="security"></div></section>
+<section><h2>القنوات والتداخل</h2><button onclick="go(this,'channels')">امسح الشبكات</button><div id="channels"></div></section>
+<section class="wide"><h2>الأجهزة المتصلة</h2><button onclick="confirm('هل هذه شبكتك أو لديك إذن بفحصها؟')&&go(this,'devices')">اكتشف الأجهزة</button><div id="devices"></div></section>
+<section class="wide"><h2>التوصيات</h2><div id="tips">شغّل الفحوصات أولاً.</div></section>
+<section class="wide"><h2>المساعد الذكي</h2><input id="q" value="اشرح لي النتائج وكيف أحسّن الشبكة"><button onclick="ask(this)">اسأل</button> <button onclick="report()">تنزيل التقرير</button><p id="ans"></p></section>
+</main><script>
+const T=location.hash.slice(1),D={},$=i=>document.getElementById(i);
+const esc=s=>String(s??'غير متاح').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const table=(rows,head)=>'<table>'+(head?'<tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr>':'')+rows.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</table>';
+async function api(n,body){const r=await fetch('/api/'+n,{method:'POST',headers:{'X-Token':T},body:body&&JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
+async function go(b,n){b.disabled=true;$(n).textContent='جارٍ الفحص…';try{D[n]=await api(n);$(n).innerHTML=view[n](D[n]);tips()}catch(e){$(n).textContent='تعذر الفحص: '+e.message}b.disabled=false}
+const quality=s=>s==null?null:s>=75?'ممتازة':s>=50?'جيدة':s>=30?'متوسطة':'ضعيفة';
+const view={
+status:({wifi:w,net:n})=>table([['الشبكة',w.ssid],['الإشارة',w.signal==null?null:w.signal+'% ('+quality(w.signal)+')'],['التقنية',w.radio],['القناة',w.channel],['استقبال / إرسال Mbps',(w.rx??'؟')+' / '+(w.tx??'؟')],['التشفير',w.auth],['IP',n.ip],['Gateway',n.gateway],['Subnet',n.mask]])+(w.signal==null?'<details><summary>لغة ويندوز غير مدعومة؟ المخرجات الخام</summary><p dir="ltr">'+esc(w.raw)+'</p></details>':''),
+speed:s=>table([['Download Mbps',s.down],['Upload Mbps',s.up],['Ping الإنترنت ms',s.internet.avg],['Jitter ms',s.internet.jitter],['فقد الحزم %',s.internet.loss],['Ping الراوتر ms',s.router.avg],['فقد للراوتر %',s.router.loss]]),
+security:s=>table([['التشفير',s.auth],...Object.entries(s.ports).map(([p,o])=>['منفذ '+p,o?'مفتوح':'مغلق أو لا يستجيب'])])+'<p>تحقق يدوياً (لا يمكن للأداة قراءتها): تعطيل WPS، تحديث البرنامج الثابت، تغيير كلمة مرور الإدارة، تعطيل الإدارة عن بعد و UPnP إن لم تحتجه.</p>',
+channels:c=>'<p>أقل قناة ازدحاماً في 2.4GHz: <b>'+c.best+'</b> (مؤشر التداخل، الأقل أفضل: '+Object.entries(c.scores).map(([k,v])=>k+'='+v).join('، ')+')</p>'+table(c.networks.map(n=>[n.ssid,n.channel,n.signal+'%']),['الشبكة','القناة','الإشارة']),
+devices:d=>table(d.map(x=>[x.ip,x.mac,x.name,x.role]),['IP','MAC','الاسم','ملاحظة'])+'<small>الأجهزة النائمة قد لا تظهر.</small>'};
+function list(){const t=[],w=D.status?.wifi,s=D.speed,x=D.security,c=D.channels;
+if(w){if(w.signal!=null&&w.signal<50)t.push('الإشارة ضعيفة: قرّب الجهاز أو ضع الراوتر في مكان مركزي مرتفع.');if(w.signal>=75)t.push('الإشارة ممتازة، فأي بطء سببه غالباً التداخل أو سرعة الاشتراك.');if(/802\.11n/.test(w.radio))t.push('Wi-Fi 4: استعمل 5GHz إن كان الراوتر يدعمه، أو كابل Ethernet للأجهزة الثابتة.')}
+if(x){const a=x.auth;if(/open|ouvert|wep/i.test(a))t.push('خطر مرتفع: الشبكة مفتوحة أو WEP. فعّل WPA2-AES.');else if(!/wpa3/i.test(a))t.push('اضبط التشفير على WPA2-PSK (AES) فقط دون WPA/TKIP، أو WPA3 إن توفر.');if(x.ports[23])t.push('منفذ Telnet مفتوح على الراوتر: عطّله.');if(x.ports[80]&&!x.ports[443])t.push('صفحة الإدارة تبدو عبر HTTP فقط: لا تدخلها من شبكة لا تثق بها.')}
+if(c)t.push('في 2.4GHz جرّب القناة '+c.best+' بعرض 20MHz. في 192.168.1.1: Wireless ثم Channel.');
+if(s){if(s.internet.loss>0||s.internet.jitter>15)t.push('الاتصال غير مستقر: أعد الاختبار بكابل لمعرفة هل المشكلة من Wi-Fi أم من المزوّد.');if(s.router.avg>10)t.push('تأخير الراوتر مرتفع: يشير إلى تداخل أو ازدحام.');if(w?.rx&&s.down<w.rx*.3)t.push('التنزيل أقل بكثير من سرعة الربط: قارنه بسرعة اشتراكك.')}
+return t}
+function tips(){$('tips').textContent=list().map(x=>'• '+x).join('\n')||'لا توجد ملاحظات من الفحوصات الحالية.'}
+function summary(){const s=structuredClone(D);if(s.status){delete s.status.wifi.raw;delete s.status.wifi.ssid;delete s.status.wifi.bssid}if(s.devices)s.devices=s.devices.length;if(s.channels)delete s.channels.networks;return s}
+async function ask(b){b.disabled=true;$('ans').textContent='…';try{const r=await api('ai',{question:$('q').value,results:summary()});$('ans').textContent=r.answer||'وضع بدون إنترنت (قواعد جاهزة، لا يجيب عن الأسئلة الحرة):\n'+(list().join('\n')||'شغّل الفحوصات أولاً.')}catch(e){$('ans').textContent='خطأ: '+e.message}b.disabled=false}
+function report(){const body=Object.keys(view).filter(k=>D[k]).map(k=>'<section>'+$(k).innerHTML+'</section>').join('');const h='<!doctype html><meta charset="utf-8"><body dir="rtl" style="font-family:Tahoma"><h1>تقرير حالة الشبكة</h1><p>'+new Date().toLocaleString('ar-MA')+'</p>'+body+'<h2>التوصيات</h2><p style="white-space:pre-wrap">'+esc($('tips').textContent)+'</p><h2>المساعد</h2><p style="white-space:pre-wrap">'+esc($('ans').textContent)+'</p>';const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([h],{type:'text/html'}));a.download='network-report.html';a.click()}
+go(document.querySelector('button'),'status');
+</script></body></html>
